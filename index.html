@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Baccarat AI Mobile</title>
+    <style>
+        /* CSS cho giao diện Mobile giống App */
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #121212;
+            color: #ffffff;
+            margin: 0;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            box-sizing: border-box;
+        }
+
+        h2 { text-align: center; color: #f1c40f; margin: 10px 0; font-size: 1.2rem; }
+
+        .card {
+            background: #1e1e1e;
+            border-radius: 12px;
+            padding: 15px;
+            margin-bottom: 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        /* Phần hiển thị kết quả */
+        .history-box {
+            font-family: monospace;
+            font-size: 1.2rem;
+            letter-spacing: 2px;
+            word-wrap: break-word;
+            color: #bdc3c7;
+            min-height: 30px;
+            max-height: 60px;
+            overflow: hidden;
+            border-bottom: 1px solid #333;
+            margin-bottom: 10px;
+        }
+        
+        .highlight { color: #f1c40f; font-weight: bold; }
+
+        /* Phần Dự đoán to rõ */
+        .prediction-box {
+            text-align: center;
+        }
+        .pred-title { font-size: 0.9rem; color: #7f8c8d; }
+        .pred-result { 
+            font-size: 2rem; 
+            font-weight: 900; 
+            margin: 10px 0; 
+            text-transform: uppercase;
+        }
+        .text-banker { color: #e74c3c; } /* Đỏ */
+        .text-player { color: #3498db; } /* Xanh */
+        .text-tie { color: #2ecc71; }    /* Lá */
+        .text-wait { color: #7f8c8d; }
+
+        /* Nút bấm lớn dễ thao tác ngón tay */
+        .controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        
+        button {
+            border: none;
+            border-radius: 8px;
+            padding: 20px 0;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: white;
+            cursor: pointer;
+            touch-action: manipulation; /* Tối ưu cảm ứng */
+        }
+        
+        button:active { opacity: 0.7; transform: scale(0.98); }
+
+        .btn-p { background: #2980b9; border-bottom: 4px solid #1a5276; }
+        .btn-b { background: #c0392b; border-bottom: 4px solid #922b21; }
+        .btn-t { background: #27ae60; border-bottom: 4px solid #1e8449; }
+        .btn-undo { background: #7f8c8d; grid-column: span 3; padding: 10px; font-size: 1rem; }
+        
+        /* Phần nhập dữ liệu Database */
+        .db-controls { text-align: center; margin-top: auto; }
+        textarea {
+            width: 100%;
+            height: 60px;
+            background: #333;
+            color: #fff;
+            border: 1px solid #555;
+            border-radius: 5px;
+            margin-bottom: 5px;
+        }
+        .btn-small {
+            background: #e67e22;
+            padding: 10px 20px;
+            font-size: 0.9rem;
+            width: auto;
+            border-bottom: 2px solid #d35400;
+        }
+        
+        #stats { font-size: 0.8rem; color: #aaa; margin-top: 5px; }
+
+    </style>
+</head>
+<body>
+
+    <h2>🤖 BACCARAT AI MOBILE</h2>
+
+    <div class="card">
+        <div style="font-size: 0.8rem; color:#aaa;">Chuỗi hiện tại:</div>
+        <div class="history-box" id="currentSeq"></div>
+        
+        <div class="prediction-box">
+            <div class="pred-title">SOI CẦU (Dựa trên 6 ván gần nhất)</div>
+            <div class="pred-result text-wait" id="prediction">CHỜ DỮ LIỆU...</div>
+            <div id="confidence" style="font-size: 0.8rem; color: #f1c40f;"></div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="btn-p" onclick="addResult('P')">P</button>
+        <button class="btn-b" onclick="addResult('B')">B</button>
+        <button class="btn-t" onclick="addResult('T')">T</button>
+        <button class="btn-undo" onclick="undo()">⬅️ Hoàn tác (Xóa ván sai)</button>
+    </div>
+
+    <div class="card db-controls">
+        <div style="margin-bottom: 5px;">📥 NẠP DỮ LIỆU (DATABASE)</div>
+        <textarea id="dbInput" placeholder="Dán chuỗi kết quả cũ vào đây (VD: BBPBPT...)"></textarea>
+        <button class="btn-small" onclick="saveToDatabase()">Lưu vào Bộ Nhớ</button>
+        <div id="stats">Database: 0 ván</div>
+        <button onclick="clearDatabase()" style="background:none; color:#555; font-size:0.7rem; padding:5px; border:none; margin-top:10px;">Xóa sạch dữ liệu</button>
+    </div>
+
+    <script>
+        // --- LOGIC JAVASCRIPT ---
+        
+        const WINDOW_SIZE = 6; // Soi 6 ván
+        let currentSequence = "";
+        let database = "";
+
+        // 1. Khởi tạo: Load dữ liệu từ bộ nhớ điện thoại
+        window.onload = function() {
+            if(localStorage.getItem("baccaratDB")) {
+                database = localStorage.getItem("baccaratDB");
+                updateStats();
+            }
+        }
+
+        // 2. Hàm thêm kết quả (Nút bấm)
+        function addResult(res) {
+            currentSequence += res;
+            updateDisplay();
+            analyze();
+        }
+
+        // 3. Hàm hoàn tác
+        function undo() {
+            currentSequence = currentSequence.slice(0, -1);
+            updateDisplay();
+            analyze();
+        }
+
+        // 4. Cập nhật giao diện
+        function updateDisplay() {
+            let displaySeq = currentSequence;
+            if (currentSequence.length > WINDOW_SIZE) {
+                // Chỉ hiện và tô màu đoạn cuối dùng để soi
+                let head = currentSequence.slice(0, -WINDOW_SIZE);
+                let tail = currentSequence.slice(-WINDOW_SIZE);
+                document.getElementById('currentSeq').innerHTML = 
+                    `<span style="color:#555">${head}</span><span class="highlight">${tail}</span>`;
+            } else {
+                document.getElementById('currentSeq').textContent = currentSequence;
+            }
+        }
+
+        // 5. LOGIC PHÂN TÍCH (Pattern Matching)
+        function analyze() {
+            const predEl = document.getElementById('prediction');
+            const confEl = document.getElementById('confidence');
+
+            if (currentSequence.length < WINDOW_SIZE) {
+                predEl.textContent = "NHẬP THÊM...";
+                predEl.className = "pred-result text-wait";
+                confEl.textContent = `Cần nhập thêm ${WINDOW_SIZE - currentSequence.length} ván`;
+                return;
+            }
+
+            // Lấy mẫu cần soi
+            const pattern = currentSequence.slice(-WINDOW_SIZE);
+            
+            // Tìm trong Database
+            let nextMoves = [];
+            for (let i = 0; i < database.length - pattern.length; i++) {
+                if (database.substring(i, i + pattern.length) === pattern) {
+                    let nextChar = database[i + pattern.length];
+                    if(nextChar) nextMoves.push(nextChar);
+                }
+            }
+
+            if (nextMoves.length === 0) {
+                predEl.textContent = "KHÔNG RÕ";
+                predEl.className = "pred-result text-wait";
+                confEl.textContent = "Chưa gặp thế bài này bao giờ.";
+                return;
+            }
+
+            // Thống kê
+            let b = nextMoves.filter(x => x === 'B').length;
+            let p = nextMoves.filter(x => x === 'P').length;
+            let total = nextMoves.length;
+            let bPercent = Math.round((b/total)*100);
+            let pPercent = Math.round((p/total)*100);
+
+            confEl.textContent = `Dựa trên ${total} lần gặp trong quá khứ`;
+
+            if (b > p) {
+                predEl.textContent = `BANKER (${bPercent}%)`;
+                predEl.className = "pred-result text-banker";
+            } else if (p > b) {
+                predEl.textContent = `PLAYER (${pPercent}%)`;
+                predEl.className = "pred-result text-player";
+            } else {
+                predEl.textContent = "50 / 50";
+                predEl.className = "pred-result text-wait";
+            }
+        }
+
+        // 6. Quản lý Database
+        function saveToDatabase() {
+            let input = document.getElementById('dbInput').value.toUpperCase().trim();
+            // Chỉ lấy B, P, T
+            let clean = input.replace(/[^BPT]/g, "");
+            
+            if(clean.length < 5) {
+                alert("Chuỗi quá ngắn!"); 
+                return;
+            }
+
+            database += clean;
+            localStorage.setItem("baccaratDB", database); // Lưu vĩnh viễn
+            
+            document.getElementById('dbInput').value = ""; // Xóa ô nhập
+            updateStats();
+            alert(`Đã nạp thêm ${clean.length} ván vào bộ não!`);
+            
+            // Chạy lại phân tích nếu đang chơi dở
+            if(currentSequence.length >= WINDOW_SIZE) analyze();
+        }
+
+        function updateStats() {
+            document.getElementById('stats').textContent = `Database: ${database.length} ván đã học.`;
+        }
+        
+        function clearDatabase() {
+            if(confirm("Bạn có chắc muốn xóa hết dữ liệu đã học không?")) {
+                database = "";
+                localStorage.removeItem("baccaratDB");
+                updateStats();
+            }
+        }
+    </script>
+</body>
+</html>
